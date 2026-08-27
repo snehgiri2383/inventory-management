@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
@@ -13,6 +14,8 @@ QUARTER_MAP = {
     'Q3-2025': ['2025-07', '2025-08', '2025-09'],
     'Q4-2025': ['2025-10', '2025-11', '2025-12']
 }
+
+RESTOCK_LEAD_TIME_DAYS = 14
 
 def filter_by_month(items: list, month: Optional[str]) -> list:
     """Filter items by month/quarter based on order_date field"""
@@ -80,6 +83,8 @@ class Order(BaseModel):
     actual_delivery: Optional[str] = None
     warehouse: Optional[str] = None
     category: Optional[str] = None
+    order_type: Optional[str] = None
+    lead_time_days: Optional[int] = None
 
 class DemandForecast(BaseModel):
     id: str
@@ -89,6 +94,7 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    unit_cost: float
 
 class BacklogItem(BaseModel):
     id: str
@@ -119,6 +125,26 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockingRecommendationItem(BaseModel):
+    item_sku: str
+    item_name: str
+    current_demand: int
+    forecasted_demand: int
+    gap: int
+    unit_cost: float
+    quantity: int
+    line_total: float
+
+class RestockingOrderItem(BaseModel):
+    item_sku: str
+    item_name: str
+    quantity: int
+    unit_cost: float
+
+class CreateRestockingOrderRequest(BaseModel):
+    budget: float
+    items: List[RestockingOrderItem]
 
 # API endpoints
 @app.get("/")
@@ -303,6 +329,82 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.get("/api/restocking/recommendations")
+def get_restocking_recommendations(budget: float = 0):
+    """Recommend items to restock within a budget, ranked by forecasted demand gap"""
+    candidates = [f for f in demand_forecasts if f['forecasted_demand'] - f['current_demand'] > 0]
+    candidates = sorted(candidates, key=lambda f: f['forecasted_demand'] - f['current_demand'], reverse=True)
+
+    max_budget = sum(
+        (f['forecasted_demand'] - f['current_demand']) * f['unit_cost'] for f in candidates
+    )
+
+    remaining = budget
+    items = []
+    for f in candidates:
+        gap = f['forecasted_demand'] - f['current_demand']
+        unit_cost = f['unit_cost']
+        qty = min(gap, int(remaining // unit_cost)) if unit_cost > 0 else 0
+        if qty > 0:
+            line_total = round(qty * unit_cost, 2)
+            items.append({
+                "item_sku": f['item_sku'],
+                "item_name": f['item_name'],
+                "current_demand": f['current_demand'],
+                "forecasted_demand": f['forecasted_demand'],
+                "gap": gap,
+                "unit_cost": unit_cost,
+                "quantity": qty,
+                "line_total": line_total
+            })
+            remaining -= line_total
+        # Don't stop here - a cheaper item further down the ranked list may still fit the leftover budget
+
+    total_allocated = round(budget - remaining, 2)
+
+    return {
+        "budget": budget,
+        "total_allocated": total_allocated,
+        "remaining_budget": round(remaining, 2),
+        "max_budget": round(max_budget, 2),
+        "items": items
+    }
+
+@app.post("/api/restocking/orders", response_model=Order)
+def create_restocking_order(request: CreateRestockingOrderRequest):
+    """Submit a restocking order built from recommended items; appears in the Orders list"""
+    if not request.items:
+        raise HTTPException(status_code=400, detail="items must not be empty")
+
+    total_value = sum(i.quantity * i.unit_cost for i in request.items)
+    restocking_count = len([o for o in orders if o.get('order_type') == 'restocking'])
+
+    now = datetime.now()
+    order_date = now.isoformat()
+    expected_delivery = (now + timedelta(days=RESTOCK_LEAD_TIME_DAYS)).isoformat()
+
+    new_order = {
+        "id": str(len(orders) + 1),
+        "order_number": f"RST-2025-{str(restocking_count + 1).zfill(4)}",
+        "customer": "Internal Restocking",
+        "items": [
+            {"sku": i.item_sku, "name": i.item_name, "quantity": i.quantity, "unit_price": i.unit_cost}
+            for i in request.items
+        ],
+        "status": "Submitted",
+        "order_date": order_date,
+        "expected_delivery": expected_delivery,
+        "total_value": round(total_value, 2),
+        "actual_delivery": None,
+        "warehouse": None,
+        "category": None,
+        "order_type": "restocking",
+        "lead_time_days": RESTOCK_LEAD_TIME_DAYS
+    }
+
+    orders.append(new_order)
+    return new_order
 
 if __name__ == "__main__":
     import uvicorn
