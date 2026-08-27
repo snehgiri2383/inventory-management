@@ -27,6 +27,34 @@
         </div>
       </div>
 
+      <div class="card" v-if="submittedOrders.length > 0">
+        <div class="card-header">
+          <h3 class="card-title">{{ t('orders.submittedOrders.title') }} ({{ submittedOrders.length }})</h3>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ t('orders.submittedOrders.columns.orderNumber') }}</th>
+                <th>{{ t('orders.submittedOrders.columns.items') }}</th>
+                <th>{{ t('orders.submittedOrders.columns.totalValue') }}</th>
+                <th>{{ t('orders.submittedOrders.columns.orderDate') }}</th>
+                <th>{{ t('orders.submittedOrders.columns.leadTime') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="order in submittedOrders" :key="order.id">
+                <td><strong>{{ order.order_number }}</strong></td>
+                <td>{{ t('orders.itemsCount', { count: order.items.length }) }}</td>
+                <td>{{ currencySymbol }}{{ order.total_value.toLocaleString() }}</td>
+                <td>{{ formatDate(order.order_date) }}</td>
+                <td>{{ order.lead_time_days }} {{ t('orders.submittedOrders.days') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">{{ t('orders.allOrders') }} ({{ orders.length }})</h3>
@@ -96,6 +124,8 @@ export default {
     const error = ref(null)
     const orders = ref([])
 
+    const submittedOrders = computed(() => orders.value.filter(o => o.order_type === 'restocking'))
+
     // Use shared filters
     const {
       selectedPeriod,
@@ -138,7 +168,8 @@ export default {
         'Delivered': 'success',
         'Shipped': 'info',
         'Processing': 'warning',
-        'Backordered': 'danger'
+        'Backordered': 'danger',
+        'Submitted': 'info'
       }
       return statusMap[status] || 'info'
     }
@@ -160,6 +191,7 @@ export default {
       loading,
       error,
       orders,
+      submittedOrders,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,

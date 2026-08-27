@@ -6,6 +6,7 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '再発注',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -126,6 +127,17 @@ export default {
       status: 'ステータス',
       expectedDelivery: '予定配達日',
       actualDelivery: '実際の配達日'
+    },
+    submittedOrders: {
+      title: '提出済み注文',
+      columns: {
+        orderNumber: '注文番号',
+        items: '品目',
+        totalValue: '合計金額',
+        orderDate: '注文日',
+        leadTime: 'リードタイム'
+      },
+      days: '日'
     }
   },
 
@@ -188,6 +200,27 @@ export default {
     }
   },
 
+  // Restocking
+  restocking: {
+    title: '再発注',
+    description: '予算を設定して需要予測に基づく再発注の推奨を確認',
+    budgetLabel: '利用可能な予算',
+    table: {
+      sku: 'SKU',
+      itemName: '品目名',
+      gap: '不足数',
+      unitCost: '単価',
+      quantity: '発注数量',
+      lineTotal: '小計'
+    },
+    totalAllocated: '割当済み金額',
+    remainingBudget: '残り予算',
+    placeOrder: '注文する',
+    placing: '注文処理中...',
+    successMessage: '{orderNumber} を発注しました - {leadTime}日後に到着予定',
+    noItems: 'この予算では推奨できる品目がありません'
+  },
+
   // Filters
   filters: {
     timePeriod: '期間',
@@ -206,7 +239,8 @@ export default {
     backordered: 'バックオーダー',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
-    adequate: '適量'
+    adequate: '適量',
+    submitted: '提出済み'
   },
 
   // Trends
